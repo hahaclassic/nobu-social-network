@@ -1,2 +1,0 @@
-# nobu
-Nothing but net

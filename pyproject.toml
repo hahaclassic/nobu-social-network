@@ -1,0 +1,48 @@
+[project]
+name = "network"
+version = "0.2.0"
+requires-python = ">=3.15,<3.16"
+dependencies = [
+    "fastapi>=0.120,<1",
+    "uvicorn>=0.38,<1",
+    "pydantic>=2.12,<3",
+    "pydantic-settings>=2.10,<3",
+    "SQLAlchemy[asyncio]>=2.0,<3",
+    "asyncpg>=0.32,<1",
+    "alembic>=1.16,<2",
+    "redis>=6,<10",
+    "PyJWT>=2.10,<3",
+    "argon2-cffi>=25",
+    "gigachat==0.2.4",
+    "httpx>=0.28,<1",
+]
+
+[project.optional-dependencies]
+test = [
+    "pytest>=8",
+    "pytest-asyncio>=1",
+    "pyyaml",
+    "jsonschema",
+    "ruff",
+]
+
+[tool.setuptools]
+packages = []
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_test_loop_scope = "session"
+asyncio_default_fixture_loop_scope = "session"
+
+[tool.ruff]
+line-length = 79
+indent-width = 4
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "N", "W", "W505"]
+
+[tool.ruff.lint.pycodestyle]
+max-doc-length = 72

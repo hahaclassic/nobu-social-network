@@ -1,0 +1,7 @@
+.env*
+.git
+.venv
+doc/lectures
+**/__pycache__
+.pytest_cache
+.ruff_cache
