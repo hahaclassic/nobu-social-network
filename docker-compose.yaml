@@ -1,0 +1,93 @@
+name: network
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Задайте POSTGRES_PASSWORD в .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --save "" --maxmemory 128mb --maxmemory-policy allkeys-lru
+
+  migrate:
+    build: .
+    env_file: .env
+    command: alembic upgrade head
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build: .
+    env_file: .env
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    build: .
+    env_file: .env
+    command: python -m workers
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  test-db:
+    profiles: [test]
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: network
+      POSTGRES_DB: network_test
+      POSTGRES_PASSWORD: testing
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "network", "-d", "network_test"]
+      interval: 2s
+      retries: 20
+
+  test-redis:
+    profiles: [test]
+    image: redis:7-alpine
+    command: redis-server --save ""
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 20
+
+  test:
+    profiles: [test]
+    build:
+      context: .
+      args:
+        EXTRAS: "[test]"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://network:testing@test-db/network_test
+      REDIS_URL: redis://test-redis:6379/15
+      JWT_SECRET: test-only-secret-for-local-test-container
+    depends_on:
+      test-db:
+        condition: service_healthy
+      test-redis:
+        condition: service_healthy
+    command:
+      - sh
+      - -ec
+      - |
+        alembic upgrade head
+        alembic check
+        python -m pytest -p no:cacheprovider
+
+volumes:
+  postgres_data:

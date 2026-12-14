@@ -1,0 +1,755 @@
+openapi: 3.1.0
+info:
+  title: Network
+  version: 0.2.0
+  description: Проект API для согласования. Даты и время передаются в ISO 8601 с часовым поясом.
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+tags:
+  - name: Auth
+  - name: Users
+  - name: Feed
+  - name: Posts
+  - name: Comments
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      operationId: register
+      summary: Создать учётную запись
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Register'}
+            examples:
+              svyatogor:
+                summary: Святогор Берестов
+                value:
+                  username: "svyatogor"
+                  password: "Taiga-River-47"
+                  first_name: "Святогор"
+                  last_name: "Берестов"
+                  birth_date: "1998-05-17"
+              svyatopolk:
+                summary: Святополк Златоустов
+                value:
+                  username: "svyatopolk"
+                  password: "Taiga-River-47"
+                  first_name: "Святополк"
+                  last_name: "Златоустов"
+                  birth_date: "2001-09-24"
+              vladlen:
+                summary: Владлен Снегирёв
+                value:
+                  username: "vladlen"
+                  password: "Taiga-River-47"
+                  first_name: "Владлен"
+                  last_name: "Снегирёв"
+                  birth_date: "1995-02-11"
+      responses:
+        '201':
+          description: Аккаунт создан. Для входа нужен отдельный запрос.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MyProfile'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Invalid'}
+  /auth/login:
+    post:
+      tags: [Auth]
+      operationId: login
+      summary: Войти по логину и паролю
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Login'}
+            examples:
+              svyatogor:
+                summary: Святогор Берестов
+                value:
+                  username: "svyatogor"
+                  password: "Taiga-River-47"
+              svyatopolk:
+                summary: Святополк Златоустов
+                value:
+                  username: "svyatopolk"
+                  password: "Taiga-River-47"
+              vladlen:
+                summary: Владлен Снегирёв
+                value:
+                  username: "vladlen"
+                  password: "Taiga-River-47"
+      responses:
+        '200': {$ref: '#/components/responses/TokenPair'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '422': {$ref: '#/components/responses/Invalid'}
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      operationId: refresh
+      summary: Однократно обменять refresh-токен на новую пару токенов
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [refresh_token]
+              properties:
+                refresh_token: {type: string, minLength: 1, writeOnly: true}
+            examples:
+              refresh:
+                summary: Токен из ответа на вход
+                value:
+                  refresh_token: "<refresh_token из ответа /auth/login>"
+      responses:
+        '200': {$ref: '#/components/responses/TokenPair'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '422': {$ref: '#/components/responses/Invalid'}
+  /auth/password:
+    patch:
+      tags: [Auth]
+      operationId: changePassword
+      summary: Сменить пароль и завершить все сеансы пользователя
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [current_password, new_password]
+              properties:
+                current_password: {type: string, format: password, writeOnly: true}
+                new_password: {$ref: '#/components/schemas/Password'}
+            examples:
+              change:
+                summary: Смена пароля
+                value:
+                  current_password: "Taiga-River-47"
+                  new_password: "Sunrise-Trail-82"
+      responses:
+        '204': {description: Для продолжения нужно войти с новым паролем.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '422': {$ref: '#/components/responses/Invalid'}
+  /auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logout
+      summary: Завершить текущий сеанс
+      responses:
+        '204': {description: Сеанс отозван.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /users/me:
+    get:
+      tags: [Users]
+      operationId: getMe
+      summary: Получить свой профиль с датой рождения
+      responses:
+        '200':
+          description: Личный профиль
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MyProfile'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /users/me/posts:
+    get:
+      tags: [Users]
+      operationId: listMyPosts
+      summary: Получить свои публикации для управления
+      description: Автор видит все свои посты, включая скрытые и ожидающие анализа.
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+      responses:
+        '200': {$ref: '#/components/responses/PostPage'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '422': {$ref: '#/components/responses/Invalid'}
+  /users/{user_id}/posts:
+    parameters:
+      - {$ref: '#/components/parameters/UserId'}
+    get:
+      tags: [Users]
+      operationId: listUserPosts
+      summary: Получить видимые публикации автора
+      description: Действуют те же правила видимости, что и в общей ленте. Для управления своими постами используйте /users/me/posts.
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+      responses:
+        '200': {$ref: '#/components/responses/PostPage'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/Invalid'}
+  /users/{user_id}:
+    parameters:
+      - {$ref: '#/components/parameters/UserId'}
+    get:
+      tags: [Users]
+      operationId: getProfile
+      summary: Получить общедоступные поля профиля без даты рождения
+      responses:
+        '200': {$ref: '#/components/responses/UserProfile'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/Invalid'}
+  /users/{user_id}/follow:
+    parameters:
+      - {$ref: '#/components/parameters/UserId'}
+    put:
+      tags: [Users]
+      operationId: follow
+      summary: Подписаться на автора
+      responses:
+        '204': {description: Подписка существует.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Invalid'}
+    delete:
+      tags: [Users]
+      operationId: unfollow
+      summary: Отписаться от автора
+      responses:
+        '204': {description: Подписки нет.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/Invalid'}
+  /categories:
+    get:
+      tags: [Posts]
+      operationId: listCategories
+      summary: Получить справочник категорий
+      responses:
+        '200':
+          description: Все категории в порядке возрастания id
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Category'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /feed:
+    get:
+      tags: [Feed]
+      operationId: getFeed
+      summary: Получить ленту подписок или общую ленту
+      description: >-
+        Обе ленты показывают новые записи первыми. Без подписок following возвращает пустую страницу.
+        В режиме hide скрываем посты с маркировкой выше возраста читателя. Посты без оценки видны сразу.
+        В режиме warn эти записи возвращаются с предупреждением.
+      parameters:
+        - name: type
+          in: query
+          description: following — публикации авторов из подписок, global — публикации всех авторов.
+          schema: {type: string, enum: [following, global], default: following}
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+      responses:
+        '200': {$ref: '#/components/responses/PostPage'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '422': {$ref: '#/components/responses/Invalid'}
+  /posts:
+    get:
+      tags: [Posts]
+      operationId: listPosts
+      summary: Найти публикации по автору, категориям и датам
+      description: >-
+        Видимость как в общей ленте. Фильтры действуют одновременно.
+        Нижняя граница времени включена, верхняя исключена.
+      parameters:
+        - name: author_id
+          in: query
+          schema: {$ref: '#/components/schemas/Id'}
+        - name: category_id
+          in: query
+          description: Повторите параметр для выбора нескольких категорий. Подойдёт любая из них.
+          style: form
+          explode: true
+          schema:
+            type: array
+            items: {$ref: '#/components/schemas/Id'}
+        - name: created_from
+          in: query
+          schema: {type: string, format: date-time}
+        - name: created_before
+          in: query
+          schema: {type: string, format: date-time}
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+      responses:
+        '200': {$ref: '#/components/responses/PostPage'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '422': {$ref: '#/components/responses/Invalid'}
+    post:
+      tags: [Posts]
+      operationId: createPost
+      summary: Создать пост от своего имени
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PostCreate'}
+            examples:
+              run:
+                summary: Первая пробежка
+                value:
+                  title: "Первая пробежка"
+                  content: "Сегодня пробежал пять километров и очень этому рад!"
+                  category_id: 2
+      responses:
+        '201': {$ref: '#/components/responses/PostDetails'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '422': {$ref: '#/components/responses/Invalid'}
+  /posts/{post_id}:
+    parameters:
+      - {$ref: '#/components/parameters/PostId'}
+    get:
+      tags: [Posts]
+      operationId: getPost
+      summary: Прочитать один пост
+      description: Скрытый пост доступен только автору. Для остальных возвращаем 404.
+      responses:
+        '200': {$ref: '#/components/responses/PostDetails'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/Invalid'}
+    patch:
+      tags: [Posts]
+      operationId: updatePost
+      summary: Изменить поля своего поста
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PostPatch'}
+            examples:
+              title:
+                summary: Изменить только заголовок
+                value:
+                  title: "Мои первые пять километров"
+      responses:
+        '200': {$ref: '#/components/responses/PostDetails'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/Invalid'}
+    delete:
+      tags: [Posts]
+      operationId: deletePost
+      summary: Удалить свой пост со всеми лайками и комментариями
+      responses:
+        '204': {description: Пост удалён.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/Invalid'}
+  /posts/{post_id}/like:
+    parameters:
+      - {$ref: '#/components/parameters/PostId'}
+    put:
+      tags: [Posts]
+      operationId: likePost
+      summary: Поставить лайк
+      responses:
+        '204': {description: Лайк есть.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/Invalid'}
+    delete:
+      tags: [Posts]
+      operationId: unlikePost
+      summary: Снять лайк
+      responses:
+        '204': {description: Лайка нет.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/Invalid'}
+  /posts/{post_id}/comments:
+    parameters:
+      - {$ref: '#/components/parameters/PostId'}
+    get:
+      tags: [Comments]
+      operationId: listComments
+      summary: Читать комментарии от старых к новым
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+      responses:
+        '200':
+          description: Страница комментариев
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/Comment'}
+                  next_cursor: {$ref: '#/components/schemas/NextCursor'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/Invalid'}
+    post:
+      tags: [Comments]
+      operationId: createComment
+      summary: Оставить комментарий
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CommentText'}
+            examples:
+              route:
+                summary: Вопрос о маршруте
+                value:
+                  content: "Святогор, ты бежал по набережной или через парк?"
+      responses:
+        '201': {$ref: '#/components/responses/CommentDetails'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/Invalid'}
+  /comments/{comment_id}:
+    parameters:
+      - name: comment_id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/Id'}
+    patch:
+      tags: [Comments]
+      operationId: updateComment
+      summary: Изменить свой комментарий
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CommentText'}
+            examples:
+              route:
+                summary: Уточнить вопрос
+                value:
+                  content: "Святогор, откуда ты стартовал на набережной?"
+      responses:
+        '200': {$ref: '#/components/responses/CommentDetails'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/Invalid'}
+    delete:
+      tags: [Comments]
+      operationId: deleteComment
+      summary: Удалить свой комментарий
+      responses:
+        '204': {description: Комментарий удалён.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/Invalid'}
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    UserId:
+      name: user_id
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/Id'}
+    PostId:
+      name: post_id
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/Id'}
+    Limit:
+      name: limit
+      in: query
+      schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+    Cursor:
+      name: cursor
+      in: query
+      description: Значение next_cursor с предыдущей страницы того же маршрута с тем же типом ленты и фильтрами.
+      schema: {type: string, minLength: 1}
+  responses:
+    TokenPair:
+      description: Пара токенов для одного сеанса
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [access_token, refresh_token, token_type, expires_in]
+            properties:
+              access_token: {type: string}
+              refresh_token: {type: string}
+              token_type: {type: string, const: Bearer}
+              expires_in: {type: integer, description: Срок действия access-токена в секундах}
+    UserProfile:
+      description: Профиль пользователя
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Profile'}
+    PostPage:
+      description: Страница публикаций от новых к старым
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/PostPage'}
+    PostDetails:
+      description: Пост с данными автора и счётчиками
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Post'}
+          examples:
+            pending:
+              summary: Автор только что создал пост
+              value:
+                id: 101
+                title: Первая пробежка
+                content: Сегодня пробежал пять километров и очень этому рад!
+                author: {id: 5, username: alex}
+                category: {id: 2, name: Спорт}
+                created_at: '2026-12-01T10:00:00Z'
+                updated_at: '2026-12-01T10:00:00Z'
+                likes_count: 0
+                comments_count: 0
+                liked_by_me: false
+                analysis: {status: pending, sentiment: null, age_rating: null}
+                notice: unrated
+            ageWarning:
+              summary: Читатель младше рекомендованного возраста, включён режим warn
+              value:
+                id: 102
+                title: Обзор триллера
+                content: Сюжет держит в напряжении. Несколько сцен меня напугали.
+                author: {id: 7, username: anna}
+                category: {id: 1, name: Разное}
+                created_at: '2026-12-01T11:00:00Z'
+                updated_at: '2026-12-01T11:00:00Z'
+                likes_count: 2
+                comments_count: 3
+                liked_by_me: false
+                analysis: {status: ready, sentiment: neutral, age_rating: 16}
+                notice: age_limit
+    CommentDetails:
+      description: Комментарий с данными автора
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Comment'}
+    Unauthorized:
+      description: Не удалось подтвердить учётные данные или сеанс.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Forbidden:
+      description: Изменять или удалять запись может только её автор.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    NotFound:
+      description: Ресурс отсутствует или скрыт от читателя политикой показа.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Conflict:
+      description: Логин занят или пользователь пытается подписаться на себя.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Invalid:
+      description: Ошибка в полях запроса, фильтрах или идентификаторе категории.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+  schemas:
+    CommentText:
+      type: object
+      additionalProperties: false
+      required: [content]
+      properties:
+        content: {type: string, minLength: 1, maxLength: 500, pattern: '\S'}
+    Id: {type: integer, format: int64, minimum: 1}
+    NextCursor:
+      type: [string, 'null']
+      description: null означает конец списка.
+    PostPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/Post'}
+        next_cursor: {$ref: '#/components/schemas/NextCursor'}
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: string}
+        message: {type: string}
+        fields:
+          type: object
+          additionalProperties: {type: string}
+      example:
+        code: validation_error
+        message: Проверьте поля запроса
+        fields: {title: Укажите заголовок}
+    Username:
+      type: string
+      pattern: '^[a-zA-Z0-9_]{3,32}$'
+      description: Для сравнения и хранения приводим к нижнему регистру.
+    Password:
+      type: string
+      format: password
+      writeOnly: true
+      minLength: 12
+      maxLength: 128
+    Name:
+      type: string
+      minLength: 1
+      maxLength: 64
+      pattern: '\S'
+    Register:
+      type: object
+      additionalProperties: false
+      required: [first_name, last_name, username, password, birth_date]
+      properties:
+        first_name: {$ref: '#/components/schemas/Name'}
+        last_name: {$ref: '#/components/schemas/Name'}
+        username: {$ref: '#/components/schemas/Username'}
+        password: {$ref: '#/components/schemas/Password'}
+        birth_date: {$ref: '#/components/schemas/BirthDate'}
+    BirthDate:
+      type: string
+      format: date
+      description: Дата рождения читателя. Будущая дата недопустима.
+    Login:
+      type: object
+      additionalProperties: false
+      required: [username, password]
+      properties:
+        username: {$ref: '#/components/schemas/Username'}
+        password: {type: string, format: password, writeOnly: true, minLength: 1, maxLength: 128}
+    Author:
+      allOf:
+        - {$ref: '#/components/schemas/AuthorFields'}
+      unevaluatedProperties: false
+    AuthorFields:
+      type: object
+      required: [id, username]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        username: {$ref: '#/components/schemas/Username'}
+    Profile:
+      allOf:
+        - {$ref: '#/components/schemas/ProfileFields'}
+      unevaluatedProperties: false
+    ProfileFields:
+      allOf:
+        - {$ref: '#/components/schemas/AuthorFields'}
+        - type: object
+          required: [first_name, last_name, followers_count, following_count, is_following]
+          properties:
+            first_name: {$ref: '#/components/schemas/Name'}
+            last_name: {$ref: '#/components/schemas/Name'}
+            followers_count: {type: integer, minimum: 0}
+            following_count: {type: integer, minimum: 0}
+            is_following: {type: boolean}
+    MyProfile:
+      unevaluatedProperties: false
+      allOf:
+        - {$ref: '#/components/schemas/ProfileFields'}
+        - type: object
+          required: [birth_date]
+          properties:
+            birth_date: {$ref: '#/components/schemas/BirthDate'}
+    Category:
+      type: object
+      required: [id, name]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        name: {type: string}
+    Title: {type: string, minLength: 1, maxLength: 120, pattern: '\S'}
+    Content: {type: string, minLength: 1, maxLength: 1000, pattern: '\S'}
+    PostPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        title: {$ref: '#/components/schemas/Title'}
+        content: {$ref: '#/components/schemas/Content'}
+        category_id: {$ref: '#/components/schemas/Id'}
+    PostCreate:
+      allOf:
+        - {$ref: '#/components/schemas/PostPatch'}
+        - type: object
+          required: [title, content, category_id]
+    Post:
+      type: object
+      required: [id, title, content, author, category, created_at, updated_at, likes_count, comments_count, liked_by_me, analysis, notice]
+      if:
+        properties:
+          analysis:
+            properties:
+              status: {const: ready}
+      then:
+        properties:
+          notice: {enum: [none, age_limit]}
+      else:
+        properties:
+          notice: {const: unrated}
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        title: {$ref: '#/components/schemas/Title'}
+        content: {$ref: '#/components/schemas/Content'}
+        author: {$ref: '#/components/schemas/Author'}
+        category: {$ref: '#/components/schemas/Category'}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        likes_count: {type: integer, minimum: 0}
+        comments_count: {type: integer, minimum: 0}
+        liked_by_me: {type: boolean}
+        analysis: {$ref: '#/components/schemas/Analysis'}
+        notice:
+          type: string
+          enum: [none, age_limit, unrated]
+          description: >-
+            Сигнал клиенту для плашки. none — обычный показ, age_limit — оценка выше возраста читателя,
+            unrated — анализ отключён, ещё не завершён или закончился ошибкой.
+    Comment:
+      type: object
+      required: [id, post_id, author, content, created_at, updated_at]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        post_id: {$ref: '#/components/schemas/Id'}
+        author: {$ref: '#/components/schemas/Author'}
+        content: {type: string, minLength: 1, maxLength: 500}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    Analysis:
+      description: >-
+        Оценка заголовка и текста. Возраст указан в годах.
+        skipped — анализ отключён, pending — ожидается результат,
+        failed — попытки исчерпаны, ready — оценки получены.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [status, sentiment, age_rating]
+          properties:
+            status: {type: string, const: ready}
+            sentiment: {type: string, enum: [positive, neutral, negative]}
+            age_rating: {type: integer, enum: [0, 6, 12, 16, 18]}
+        - type: object
+          additionalProperties: false
+          required: [status, sentiment, age_rating]
+          properties:
+            status: {type: string, enum: [pending, failed, skipped]}
+            sentiment: {type: 'null'}
+            age_rating: {type: 'null'}
